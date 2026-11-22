@@ -1,0 +1,5 @@
+# Offsets in m, subtracted from the raw distance. Example values.
+lora:      # key (initiator, node); omit initiator = applies to all vehicles
+  - {initiator: 48, node: 1, offset_m: 0.0, sigma_m: null, source: "not yet measured"}
+ble:       # key (anchor_id, ap)
+  - {anchor_id: "02:00:00:00:00:01", ap: 0, offset_m: 0.0, sigma_m: null}

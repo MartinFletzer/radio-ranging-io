@@ -1,0 +1,20 @@
+# radio_ranging_io: stable device names for the serial devices of a sensor box.
+# Installation: sudo cp udev/99-radio-ranging-io.rules /etc/udev/rules.d/ && sudo udevadm control --reload
+#               && sudo udevadm trigger --subsystem-match=tty, then unplug and replug the devices.
+# Enter the serial numbers of your devices in place of the placeholders. To find them:
+#   udevadm info -q property -n /dev/ttyUSB0 | grep ID_SERIAL_SHORT   (BLE board, CP2105)
+#   udevadm info -q property -n /dev/ttyACM0 | grep ID_SERIAL_SHORT   (ST-LINK of the NUCLEO)
+# Match serial number and interface via ENV (ID_SERIAL_SHORT, ID_USB_INTERFACE_NUM), not via
+# ATTRS{serial} + ATTRS{bInterfaceNumber}: those sit on different parent nodes (USB device and
+# USB interface respectively), so a rule using both never matches (verified on hardware).
+
+# All ST-LINK/V2-1 (NUCLEO): keep ModemManager away. ModemManager probes the port with AT
+# commands when it is plugged in; afterwards the VCP stopped delivering data.
+SUBSYSTEM=="tty", ATTRS{idVendor}=="0483", ATTRS{idProduct}=="374b", ENV{ID_MM_DEVICE_IGNORE}="1"
+
+# NUCLEO + LoRa shield of this box (e.g. vehicle node 48): /dev/rrio-lora
+SUBSYSTEM=="tty", ATTRS{idVendor}=="0483", ATTRS{idProduct}=="374b", ENV{ID_SERIAL_SHORT}=="YOUR-STLINK-SERIAL", ENV{ID_USB_INTERFACE_NUM}=="02", SYMLINK+="rrio-lora"
+
+# BLE board (CP2105): interface 00 = data (1 Mbaud), 01 = log.
+SUBSYSTEM=="tty", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea70", ENV{ID_SERIAL_SHORT}=="YOUR-BLE-SERIAL", ENV{ID_USB_INTERFACE_NUM}=="00", SYMLINK+="rrio-ble-data", ENV{ID_MM_DEVICE_IGNORE}="1"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea70", ENV{ID_SERIAL_SHORT}=="YOUR-BLE-SERIAL", ENV{ID_USB_INTERFACE_NUM}=="01", SYMLINK+="rrio-ble-log", ENV{ID_MM_DEVICE_IGNORE}="1"

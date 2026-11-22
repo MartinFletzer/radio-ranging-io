@@ -1,0 +1,6 @@
+# Example values, not real coordinates.
+site: example
+origin: {lat: 0.0, lon: 0.0, h: 0.0}
+anchors:
+  - {site_id: "1/3", tech: ble_cs, xyz: [10.0, 5.0, 2.0]}
+  - {site_id: "lora:1", tech: lora, xyz: [0.0, 0.0, 2.5]}

@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "radio_ranging_io"
+version = "0.1.0"
+description = "Read BLE channel-sounding and LoRa (SX1280) ranging devices over serial, map device clocks to host time, record and replay - without ROS"
+readme = "README.md"
+license = {text = "BSD-3-Clause"}
+authors = [{name = "Martin Fletzer", email = "martin.fletzer@kftec.at"}]
+requires-python = ">=3.10"
+dependencies = ["pyserial>=3.4", "pyyaml>=5.4"]
+classifiers = [
+    "License :: OSI Approved :: BSD License",
+    "Programming Language :: Python :: 3",
+    "Operating System :: POSIX :: Linux",
+    "Topic :: Scientific/Engineering",
+]
+
+[project.urls]
+Homepage = "https://github.com/kftec/radio-ranging-io"
+
+[project.optional-dependencies]
+export = ["pyarrow"]
+test = ["pytest"]
+
+[project.scripts]
+radio-ranging-io = "radio_ranging_io.cli:main"
+
+[tool.setuptools]
+license-files = ["LICENSE", "LICENSES/*"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

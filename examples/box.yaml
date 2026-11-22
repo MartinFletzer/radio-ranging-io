@@ -1,0 +1,15 @@
+# Example: box 1 with BLE board and NUCLEO + LoRa shield (vehicle 48), see docs/PROTOCOL.md.
+box_id: box1
+devices:
+  ble0: {type: ble_board, port: /dev/rrio-ble-data, log_port: /dev/rrio-ble-log, baud: 1000000}
+  lora0: {type: lora_nucleo, port: /dev/rrio-lora, baud: 115200, format: v1, node: 48}
+frames:                       # lever arms in base_link (m, rad), measure per installation
+  base_link: {parent: null}
+  imu_link: {parent: base_link, xyz: [0, 0, 0], rpy: [0, 0, 0]}
+  ble_antenna: {parent: base_link, xyz: [0, 0, 0.5], rpy: [0, 0, 0]}
+  lora_antenna: {parent: base_link, xyz: [0, 0.5, 0.5], rpy: [0, 0, 0]}
+  gnss_antenna: {parent: base_link, xyz: [0, -0.5, 0.5], rpy: [0, 0, 0]}
+clock: {ble_board: {window_s: 60, bin_s: 2}, lora: {window_s: 120, bin_s: 10}}   # defaults
+settle_s: 1.0                 # ignore data right after opening (stale lines buffered in the ST-LINK)
+no_data_s: 5.0                # warn if nothing arrives after opening
+files: {anchors: anchors.yaml, calibration: calibration.yaml, imu: imu.yaml}

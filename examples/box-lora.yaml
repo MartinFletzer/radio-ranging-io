@@ -1,0 +1,5 @@
+# NUCLEO + LoRa shield only (configuration tested on hardware)
+box_id: box1
+devices:
+  lora0: {type: lora_nucleo, port: /dev/rrio-lora, baud: 115200, format: v1, node: 48}
+files: {anchors: anchors.yaml, calibration: calibration.yaml, imu: imu.yaml}

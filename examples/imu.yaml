@@ -1,0 +1,6 @@
+# Kalibr style. Values to be determined (ASM330LHH datasheet or Allan variance on the board).
+accelerometer_noise_density: null
+accelerometer_random_walk: null
+gyroscope_noise_density: null
+gyroscope_random_walk: null
+update_rate: 208.0

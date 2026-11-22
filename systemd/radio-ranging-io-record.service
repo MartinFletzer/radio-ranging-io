@@ -1,0 +1,18 @@
+# Recording only, without any consumer application attached.
+# Installation: adjust user and paths, copy to /etc/systemd/system/,
+#   sudo systemctl daemon-reload && sudo systemctl enable --now radio-ranging-io-record
+[Unit]
+Description=radio_ranging_io: record the sensor box devices
+After=dev-rrio\x2dlora.device
+
+[Service]
+User=ranging
+Environment=PYTHONPATH=/opt/radio_ranging_io/src
+ExecStart=/usr/bin/python3 -m radio_ranging_io.cli -v record /opt/radio_ranging_io/examples/box.yaml --dir /home/ranging/radio_ranging_sessions
+Restart=on-failure
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target
