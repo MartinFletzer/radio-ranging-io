@@ -9,11 +9,13 @@ import os
 
 from .box import replay_all
 from .types import (AnchorSighting, Baro, CommandReply, DeviceStatus, ImuSample, Range,
-                    RangeExchange, RemoteBaro, StationReply, SyncState)
+                    RangeExchange, RemoteBaro, StationReply, SyncState, NeighborList,
+                    StationStatus)
 
 TABLES = {ImuSample: "imu", Range: "range", RangeExchange: "exchange", Baro: "baro",
           RemoteBaro: "remote_baro", SyncState: "sync", DeviceStatus: "status",
-          AnchorSighting: "sighting", StationReply: "station_reply", CommandReply: "command"}
+          AnchorSighting: "sighting", StationReply: "station_reply", CommandReply: "command",
+          NeighborList: "neighbors", StationStatus: "station_status"}
 PREFIX = {"dists": "dist_", "quality": "q_", "info": "info_", "params": "p_"}
 
 

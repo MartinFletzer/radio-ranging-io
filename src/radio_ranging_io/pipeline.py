@@ -21,7 +21,8 @@ from .parsers import ParseError, Parsed
 from .parsers import ble as ble_parser
 from .parsers import lora as lora_parser
 from .types import (AnchorSighting, Baro, CommandReply, DeviceStatus, DeviceStats, ImuSample,
-                    Range, RangeExchange, RangeStatus, RemoteBaro, StationReply, SyncState, Tech)
+                    NeighborList, Range, RangeExchange, RangeStatus, RemoteBaro, StationReply,
+                    StationStatus, SyncState, Tech)
 
 log = logging.getLogger("radio_ranging_io")
 
@@ -38,6 +39,47 @@ def is_marker(line: str) -> bool:
 
 def make_marker(event: str, detail: str = "") -> str:
     return f"{MARKER}{event} {detail}".rstrip()
+
+
+class BootTracker:
+    """Restarts of remote devices (LoRa stations, BLE tags) from the uptime they report.
+
+    The start time is estimated as receive time minus uptime. A restart moves it later, even
+    when the device was out of reach in between and its uptime has meanwhile grown beyond the
+    last value seen. A change of the device id (uid) also counts. The smallest estimate since
+    the last restart is kept (uptime is rounded down, so estimates scatter later); `slack_s`
+    covers rounding and reporting delay, `ppm` the rate between device and host clock.
+    """
+
+    def __init__(self, slack_s: float, ppm: float = 100.0):
+        self.slack_s = slack_s
+        self.ppm = ppm
+        self.last: dict = {}     # key -> [uid, boot_s, t_ref_s]
+
+    def see(self, key, uptime_s, rx_mono_ns: int, uid=None) -> tuple[bool, float | None]:
+        """Returns (restarted, boot time on the host monotonic clock in s)."""
+        if uptime_s is None:
+            return False, None
+        t = rx_mono_ns / 1e9
+        boot = t - uptime_s
+        last = self.last.get(key)
+        if last is None:
+            self.last[key] = [uid, boot, t]
+            return False, boot
+        luid, lboot, tref = last
+        slack = self.slack_s + self.ppm * 1e-6 * (t - tref)
+        if (uid is not None and luid is not None and uid != luid) or boot > lboot + slack:
+            self.last[key] = [uid, boot, t]
+            return True, boot
+        if boot < lboot:
+            last[1], last[2] = boot, t
+        if uid is not None:
+            last[0] = uid
+        return False, min(boot, lboot)
+
+
+# tag telemetry v3: uptime in whole minutes, u16, saturates
+TAG_UPTIME_MAX_S = 65535 * 60
 
 
 class DeviceProcessor:
@@ -76,6 +118,11 @@ class DeviceProcessor:
         self.last_n_lines: int | None = None
         self.lines_since_css = 0
         self.warned_info: set = set()
+        # restarts of LoRa stations ($LRM, uptime in s) and BLE tags ($CSA, whole minutes,
+        # telemetry refreshed every 10 s)
+        self.station_boot = BootTracker(slack_s=3.0)
+        self.tag_boot = BootTracker(slack_s=90.0)
+        self._restarted_now = False
 
     # --- input -----------------------------------------------------------------------------
     def feed(self, rx_mono: int, rx_real: int, stream: str, line: str) -> list:
@@ -95,6 +142,11 @@ class DeviceProcessor:
                 self.stats.bad_checksum += 1
             elif e.reason == "unknown":
                 self.stats.unknown_type += 1
+                if e.seq is not None:
+                    # valid frame of a newer line type: it still counts for the line counter
+                    out = self._restart_out(Parsed("?", e.seq), rx_mono, rx_real)
+                    self.stats.measurements += len(out)
+                    return out
             else:
                 self.stats.bad_format += 1
             return []
@@ -107,13 +159,8 @@ class DeviceProcessor:
                     self.stats.log_dropped += 1
             return []
         self.stats.by_type[p.typ] = self.stats.by_type.get(p.typ, 0) + 1
-        out = []
-        restarted = self._check_restart(p)
-        if restarted:
-            self.stats.restarts += 1
-            self._new_epoch()
-            if p.typ not in ("LRS", "CSS"):
-                out.append(self._status(rx_mono, rx_real, p.seq, "restarted", restarted=True))
+        out = self._restart_out(p, rx_mono, rx_real)
+        restarted = self._restarted_now
         if p.clock_t_us is not None:
             tx_ns = int((len(line.encode("utf-8", "replace")) + 1) * 10 / self.baud[stream] * 1e9)
             fit = self.clock.add_point(p.clock_t_us, rx_mono - tx_ns)
@@ -130,6 +177,18 @@ class DeviceProcessor:
             out.append(m)
         self.stats.measurements += len(out)
         return out
+
+    def _restart_out(self, p: Parsed, rx_mono, rx_real) -> list:
+        """Line counter / restart check; returns [DeviceStatus(restarted)] on a restart (not
+        for status lines, which carry the flag themselves)."""
+        self._restarted_now = self._check_restart(p)
+        if not self._restarted_now:
+            return []
+        self.stats.restarts += 1
+        self._new_epoch()
+        if p.typ in ("LRS", "CSS"):
+            return []
+        return [self._status(rx_mono, rx_real, p.seq, "restarted", restarted=True)]
 
     def _marker(self, rx_mono, rx_real, stream, parts) -> list:
         event = parts[0]
@@ -236,6 +295,11 @@ class DeviceProcessor:
                 self.warned_info.add(key)
                 log.warning("%s: %s (dev_id %s)", self.name, text, f["dev_id"])
 
+    @staticmethod
+    def _boot_utc(boot_s, rx_mono, rx_real):
+        """Host-monotonic start time (s) to UTC ns, with the offset of this line."""
+        return None if boot_s is None else int(boot_s * 1e9) + (rx_real - rx_mono)
+
     def _status(self, rx_mono, rx_real, seq, state, restarted=False, info=None) -> DeviceStatus:
         return DeviceStatus(**self._rx_common(seq, rx_mono, rx_real), state=state, uptime_s=None,
                             fw=None, reboots=None, reset_hex=None, restarted=restarted,
@@ -301,6 +365,23 @@ class DeviceProcessor:
             return StationReply(**c, node=f["node"], n_answers=f["n"], rssi_dbm=f["rssi_dbm"],
                                 snr_db=f["snr_db"], fei_hz=f["fei_hz"],
                                 aborted=bool(f["aborted"]))
+        if t == "LRN":
+            return NeighborList(**c, frame=f["frame"], source_id=f"lora:{f['from']}",
+                                parent=f["parent"], stations=f["stations"],
+                                vehicles=f["vehicles"])
+        if t == "LRM":
+            node = f["from"]
+            sid = f"lora:{node}"
+            st_restart, boot = self.station_boot.see(node, f["uptime_s"], rx_mono, f["uid"])
+            return StationStatus(**c, frame=f["frame"], source_id=sid, site_id=self._site(sid),
+                                 requested_by=f["req_by"], uid=f["uid"], uptime_s=f["uptime_s"],
+                                 reset_hex=f["reset_hex"], fw=f["fw"], root=f["root"],
+                                 hops=f["hops"], parent=f["parent"], drift_ppm=f["drift_ppm"],
+                                 sync_ok=f["sync_ok"], sync_late=f["sync_late"],
+                                 answered=f["answered"], rates=f["rates"],
+                                 rssi_dbm=f["rssi_dbm"], snr_db=f["snr_db"],
+                                 boot_utc_ns=self._boot_utc(boot, rx_mono, rx_real),
+                                 restarted=st_restart)
         if t == "LRS":
             info = {k: f[k] for k in ("role", "node", "tx_dbm", "start_mhz", "n_ch", "windows",
                                       "synced", "root", "hops", "parent", "net_off_us")}
@@ -350,8 +431,15 @@ class DeviceProcessor:
             site = (f"{f['site_installation']}/{f['site_anchor']}"
                     if f["site_installation"] is not None and f["site_anchor"] is not None
                     else None)
+            up = f["uptime_s"]
+            if up is not None and up >= TAG_UPTIME_MAX_S:
+                up = None
+            tag_restart, boot = self.tag_boot.see(f["anchor_id"], up, rx_mono)
             return AnchorSighting(**c, anchor_id=f["anchor_id"], rssi_dbm=f["rssi_dbm"],
-                                  vbatt_mv=f["vbatt_mv"], site_id=site)
+                                  vbatt_mv=f["vbatt_mv"], site_id=site, uptime_s=up,
+                                  reboots=f["reboots"], reset_hex=f["reset_hex"],
+                                  boot_utc_ns=self._boot_utc(boot, rx_mono, rx_real),
+                                  restarted=tag_restart)
         if t in ("ACK", "NAK"):
             return CommandReply(**c, kind=t.lower(), cmd_seq=f["cmd_seq"], text=f["text"])
         if t == "CSP":

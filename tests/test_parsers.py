@@ -120,7 +120,8 @@ def test_lora_seq_gap_restart_and_errors(cfg):
              frame("LRB,1,0,1000,OK,1.00,2.00,")]                      # restart
     out = feed_all(p, lines)
     s = p.stats
-    assert (s.seq_gaps, s.seq_lost, s.bad_checksum, s.bad_format, s.unknown_type) == (1, 3, 1, 1, 1)
+    # the unknown line still carries its counter: the two broken lines before it are a gap too
+    assert (s.seq_gaps, s.seq_lost, s.bad_checksum, s.bad_format, s.unknown_type) == (2, 5, 1, 1, 1)
     assert s.text_lines == 2 and s.log_dropped == 3 and s.restarts == 1
     assert any(isinstance(m, DeviceStatus) and m.restarted for m in out)
     assert p.clock.epoch == 1

@@ -46,9 +46,22 @@ two sources have a fixed offset and are not mixed). **Exception:** `RangeExchang
 | `RemoteBaro` | LoRa `$LRY` | `source_id` (`lora:<n>`), `site_id`, `pressure_pa`/`temp_c` (None if the sender has no valid pressure), `rssi_dbm`, `snr_db` |
 | `SyncState` | LoRa `$LRT`, `$LRA`, `$LRE` | `frame`, `root`, `hops`, `parent`, `reason` (firmware tokens `start`, `allein`, `eltern`, `neue_wurzel`, `wurzel_weg`, `sprung`; `stations`/`stations_blind` with `active_stations`; `sync_tx_ok`/`_late`/`_fail`), `net_off_us` |
 | `DeviceStatus` | LoRa `$LRS`, BLE `$CSS`, markers | `state` (`synced`/`unsynced`, `seek`/`standby`, `connected`, `disconnected`, `no_data`, `restarted`), `uptime_s`, `fw`, `reboots`, `reset_hex`, `restarted`, `info` (LoRa: role, node, tx_dbm, start_mhz, n_ch, windows, synced, root, hops, parent, net_off_us; `node_mismatch` if the firmware reports a different node than `box.yaml`; BLE: `n_conn`, `n_lines`, `imu_out`, `imu_resync`, `imu_full`, `imu_nocap`, `cmd_drop`). **BLE `$CSI`** → `state="info"`, `info` = all fields of the self description; also stored in `session.yaml` under the device. The box sends `INFO` after every open; `$NAK,…` = firmware before protocol 13 |
-| `AnchorSighting` | BLE `$CSA` | `anchor_id`, `rssi_dbm`, `vbatt_mv`, `site_id` |
+| `AnchorSighting` | BLE `$CSA` | `anchor_id`, `rssi_dbm`, `vbatt_mv`, `site_id`, `uptime_s` (whole minutes; None once saturated), `reboots`, `reset_hex`, `boot_utc_ns`, `restarted` (see below) |
+| `NeighborList` | LoRa `$LRN` | `frame`, `source_id` (`lora:<n>`), `parent` (None = root), `stations`, `vehicles` (tuples, heard in the last 15 s) |
+| `StationStatus` | LoRa `$LRM` | `frame`, `source_id`, `site_id`, `requested_by`, `uid`, `uptime_s`, `reset_hex`, `fw`, `root`, `hops`, `parent`, `drift_ppm`, `sync_ok`, `sync_late`, `answered`, `rates` (`{station: %}`), `rssi_dbm`, `snr_db`, `boot_utc_ns`, `restarted` (see below) |
 | `StationReply` | LoRa `$LRP` (stations only) | `node`, `n_answers`, `rssi_dbm`, `snr_db`, `fei_hz`, `aborted` |
 | `CommandReply` | BLE `$ACK`/`$NAK`/`$CSP` | `kind` (`ack`, `nak`, `params`), `cmd_seq`, `text`, `params` |
+
+### Restarts of stations and tags
+
+LoRa stations and BLE tags report their uptime only while the vehicle hears them. The library
+estimates each device's start as receive time − uptime (`boot_utc_ns`) and sets `restarted`
+when this start moves later than the earliest estimate since the last restart, by more than
+3 s (stations) or 90 s (tags, uptime in whole minutes), plus 100 ppm of the time elapsed. A
+different `uid` under the same station number also counts. A restart while the device was out of
+reach is thus flagged at the next reply, with its start time, even though the uptime has grown
+beyond the last value seen. A restart within the first ~90 s after a tag's previous start is not
+detected. Neither `$LRA` `lost` nor a pause in ranges counts as a restart.
 
 ## Clock mapping
 

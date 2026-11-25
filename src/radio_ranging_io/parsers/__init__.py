@@ -8,9 +8,10 @@ from dataclasses import dataclass, field
 class ParseError(Exception):
     """Line rejected; `reason` = "checksum" | "format" | "unknown"."""
 
-    def __init__(self, reason: str, detail: str = ""):
+    def __init__(self, reason: str, detail: str = "", seq: int | None = None):
         super().__init__(f"{reason}: {detail}" if detail else reason)
         self.reason = reason
+        self.seq = seq    # line counter of a valid frame of unknown type (keeps gap counting)
 
 
 @dataclass

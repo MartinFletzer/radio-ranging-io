@@ -118,10 +118,16 @@ class DeviceStatus(Measurement):
 
 @dataclass(frozen=True, slots=True)
 class AnchorSighting(Measurement):
+    """$CSA: advertising of a BLE anchor (tag) with its own telemetry."""
     anchor_id: str
     rssi_dbm: int | None
     vbatt_mv: int | None
     site_id: str | None
+    uptime_s: int | None = None     # whole minutes (tag telemetry v3); None once saturated
+    reboots: int | None = None      # warm resets since the last power loss (0 after power loss)
+    reset_hex: str | None = None
+    boot_utc_ns: int | None = None  # estimated start of the tag (receive time - uptime)
+    restarted: bool = False         # start time moved since the last sighting of this tag
 
 
 @dataclass(frozen=True, slots=True)
@@ -136,6 +142,41 @@ class StationReply(Measurement):
 
 
 @dataclass(frozen=True, slots=True)
+class NeighborList(Measurement):
+    """$LRN: whom a LoRa node hears, as reported in its sync packet (or the own list)."""
+    frame: int | None
+    source_id: str                  # sender "lora:<n>"
+    parent: int | None              # node the sender takes its clock from; None = root
+    stations: tuple[int, ...]       # stations heard in the last 15 s
+    vehicles: tuple[int, ...]       # vehicles heard in the last 15 s
+
+
+@dataclass(frozen=True, slots=True)
+class StationStatus(Measurement):
+    """$LRM: status reply of a LoRa station on the meta channel."""
+    frame: int | None
+    source_id: str                  # replying station "lora:<n>"
+    site_id: str | None
+    requested_by: int | None        # vehicle that asked
+    uid: str | None                 # device id (different uid under one number = duplicate)
+    uptime_s: int | None
+    reset_hex: str | None
+    fw: str | None
+    root: int | None
+    hops: int | None
+    parent: int | None
+    drift_ppm: float | None         # rate against its parent
+    sync_ok: int | None             # 16-bit counters, wrap around
+    sync_late: int | None
+    answered: int | None
+    rates: dict = field(default_factory=dict)   # {neighbour station: reception rate %}
+    rssi_dbm: float | None = None   # None in the station's own output
+    snr_db: float | None = None
+    boot_utc_ns: int | None = None  # estimated start of the station (receive time - uptime)
+    restarted: bool = False         # start time or uid changed since the last reply
+
+
+@dataclass(frozen=True, slots=True)
 class CommandReply(Measurement):
     """$ACK/$NAK/$CSP from the BLE board (reply to box.send)."""
     kind: str               # "ack" | "nak" | "params"
@@ -145,7 +186,8 @@ class CommandReply(Measurement):
 
 
 MEASUREMENT_TYPES = (ImuSample, Range, RangeExchange, Baro, RemoteBaro, SyncState,
-                     DeviceStatus, AnchorSighting, StationReply, CommandReply)
+                     DeviceStatus, AnchorSighting, StationReply, CommandReply, NeighborList,
+                     StationStatus)
 
 
 @dataclass(frozen=True, slots=True)

@@ -59,7 +59,9 @@ lines), `box.anchors()`, `box.lever_arms()`, `box.imu_noise()`, `box.send("ble0"
 
 Measurement classes: `ImuSample`, `Range` (BLE and LoRa), `RangeExchange` (LoRa, every exchange
 raw), `Baro`, `RemoteBaro` (air pressure of other LoRa nodes), `SyncState` (LoRa network time,
-station list), `DeviceStatus`, `AnchorSighting`, `StationReply`, `CommandReply`.
+station list), `DeviceStatus`, `AnchorSighting` (BLE tag battery, uptime, restarts),
+`StationReply`, `CommandReply`, `NeighborList` (who hears whom in the LoRa network),
+`StationStatus` (status reply of a LoRa station: device id, uptime, restarts, reception rates).
 
 ## Command line
 

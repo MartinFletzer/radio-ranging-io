@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import datetime
 import logging
 import signal
 import statistics
@@ -38,10 +39,22 @@ def cmd_record(a) -> int:
     return 0
 
 
+def _starts(msgs) -> str:
+    """Restarts of a remote device: count and estimated start times (UTC) with reset cause."""
+    r = [m for m in msgs if m.restarted]
+    if not r:
+        return ", restarts 0"
+    when = ", ".join(
+        (datetime.datetime.fromtimestamp(m.boot_utc_ns / 1e9, datetime.timezone.utc)
+         .strftime("%H:%M:%SZ") if m.boot_utc_ns is not None else "?")
+        + (f" ({m.reset_hex})" if m.reset_hex else "") for m in r)
+    return f", restarts {len(r)}: started {when}"
+
+
 def _info(session: str, refit: bool) -> int:
     from .box import load_session_config, replay_all
     from .recorder import read_session
-    from .types import Range, RangeExchange
+    from .types import AnchorSighting, Range, RangeExchange, StationStatus
     sess = read_session(session)
     cfg = load_session_config(session)
     ms = replay_all(session, refit=refit, cfg=cfg)
@@ -66,12 +79,31 @@ def _info(session: str, refit: bool) -> int:
                 v = [m.range_m for m in rs if m.anchor_id == aid and m.range_m is not None
                      and m.status.value == "ok"]
                 if len(v) > 1:
+                    ts = sorted(m.t_mono_ns for m in rs if m.anchor_id == aid
+                                and m.status.value == "ok" and m.t_mono_ns is not None)
+                    gap = max((b - a for a, b in zip(ts, ts[1:])), default=0) / 1e9
                     print(f"    {aid}: {len(v)} OK, median {statistics.median(v):.2f} m, "
-                          f"std {statistics.pstdev(v):.2f} m")
+                          f"std {statistics.pstdev(v):.2f} m, longest pause {gap:.1f} s")
         ex = [m for m in lst if isinstance(m, RangeExchange)]
         if ex:
             st = collections.Counter(m.status.value for m in ex)
             print("    exchanges: " + ", ".join(f"{k} {v}" for k, v in st.most_common()))
+        sight = [m for m in lst if isinstance(m, AnchorSighting)]
+        for aid in sorted({m.anchor_id for m in sight}):
+            a = [m for m in sight if m.anchor_id == aid]
+            mv = [m.vbatt_mv for m in a if m.vbatt_mv is not None]
+            print(f"    sighting {aid} ({a[-1].site_id or '-'}): {len(a)}x, "
+                  + (f"battery {mv[0]}..{mv[-1]} mV (min {min(mv)})" if mv else "no battery")
+                  + _starts(a))
+        sts = [m for m in lst if isinstance(m, StationStatus)]
+        for sid in sorted({m.source_id for m in sts}, key=lambda s: int(s.split(":")[1])):
+            a = [m for m in sts if m.source_id == sid]
+            uids = sorted({m.uid for m in a if m.uid})
+            rates = "/".join(f"{k}:{v}" for k, v in sorted(a[-1].rates.items())) or "-"
+            print(f"    station {sid}: {len(a)} replies, uid {','.join(uids)}"
+                  + (" (NUMBER USED TWICE)" if len(uids) > 1 else "")
+                  + f", fw {a[-1].fw}, uptime {a[-1].uptime_s} s, reset {a[-1].reset_hex}, "
+                  f"hears {rates}" + _starts(a))
         ok = sum(1 for m in lst if m.clock_ok)
         print(f"    clock settled: {ok} of {len(lst)} measurements")
     # statistics from a second pass (the counters live in the processor)

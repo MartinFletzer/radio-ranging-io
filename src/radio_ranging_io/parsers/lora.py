@@ -1,6 +1,8 @@
 """STM32 NUCLEO board with SX1280 LoRa shield, ranging firmware (see docs/PROTOCOL.md).
 
-v1: framed lines `$LR?,1,<seq>,...*XX` (current output format).
+v1: framed lines `$LR?,1,<seq>,...*XX` (current output format). New line types may appear
+within version 1; they are counted as unknown and keep the line counter. A shell prompt
+(`lora> `) or echo may precede a line: parsing starts at the first `$LR`.
 v0: legacy text format `[RNG] ...` for older recordings (ms time `t`, no checksum).
 """
 from __future__ import annotations
@@ -23,22 +25,39 @@ FIELDS_V1 = {
     "LRP": "t_us node n rssi_dbm snr_db fei_hz aborted",
     "LRS": "t_us uptime_s fw role node tx_dbm start_mhz n_ch windows reboots reset_hex synced "
            "root hops parent net_off_us",
+    "LRN": "t_us frame from parent stations vehicles",
+    "LRM": "t_us frame from req_by uid uptime_s reset_hex fw root hops parent drift_ppm "
+           "sync_ok sync_late answered rates rssi_dbm snr_db",
 }
 FIELDS_V1 = {k: v.split() for k, v in FIELDS_V1.items()}
 
 INTS = {"t_us", "node", "meas", "k", "f_mhz", "raw", "rrssi_i", "dt_us", "code", "n_ok", "n_ex",
         "n_ch", "dur_us", "frame", "from", "root", "hops", "age", "baro_status", "corr_us",
         "read_us", "follow", "net_off_us", "prep_us", "parent", "n", "fei_hz", "aborted",
-        "uptime_s", "tx_dbm", "start_mhz", "windows", "reboots", "synced", "blind"}
-FLOATS = {"dist_raw", "dist_corr", "dist_poly", "iqr", "press_pa", "temp_c", "rssi_dbm", "snr_db"}
+        "uptime_s", "tx_dbm", "start_mhz", "windows", "reboots", "synced", "blind", "req_by",
+        "sync_ok", "sync_late", "answered"}
+FLOATS = {"dist_raw", "dist_corr", "dist_poly", "iqr", "press_pa", "temp_c", "rssi_dbm", "snr_db",
+          "drift_ppm"}
 
 
 def _station_list(s: str | None) -> tuple[int, ...]:
     return tuple(int(x) for x in s.split("/")) if s else ()
 
 
+def _rates(s: str | None) -> dict:
+    """`1:98/3:40` -> {1: 98, 3: 40} (reception rate in % per neighbour station)."""
+    out = {}
+    for item in (s.split("/") if s else ()):
+        node, _, pct = item.partition(":")
+        out[int(node)] = int(pct)
+    return out
+
+
 def parse_v1(line: str) -> Parsed | None:
     """Parse one v1 line; None for text lines. Raises ParseError."""
+    i = line.find("$LR")
+    if i > 0:              # shell prompt or echo in front of the line
+        line = line[i:]
     try:
         parts = framing.split(line)
     except framing.FrameError as e:
@@ -48,7 +67,11 @@ def parse_v1(line: str) -> Parsed | None:
     typ = parts[0]
     names = FIELDS_V1.get(typ)
     if names is None:
-        raise ParseError("unknown", typ)
+        try:
+            seq = int(parts[2]) if len(parts) > 2 and parts[1] == "1" else None
+        except ValueError:
+            seq = None
+        raise ParseError("unknown", typ, seq=seq)
     if len(parts) != 3 + len(names):
         raise ParseError("format", f"{typ}: {len(parts) - 3} fields instead of {len(names)}")
     try:
@@ -70,6 +93,14 @@ def parse_v1(line: str) -> Parsed | None:
     if typ == "LRA":
         for k in ("active", "new", "lost"):
             f[k] = _station_list(f[k])
+    if typ == "LRN":
+        f["stations"] = _station_list(f["stations"])
+        f["vehicles"] = _station_list(f["vehicles"])
+    if typ == "LRM":
+        try:
+            f["rates"] = _rates(f["rates"])
+        except ValueError as e:
+            raise ParseError("format", f"LRM rates: {e}") from None
     t = f["t_us"]
     if typ == "LRR":
         meas_t = None if t is None else t + (f["dur_us"] or 0) // 2

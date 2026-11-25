@@ -79,6 +79,8 @@ $CSA,<anchor_id>,<rssi_dbm>,<vbatt_mv>,<uptime_s>,<reboots>,<reset_hex>,<tele_ve
 
 Advertising of an anchor as seen by the board, with the anchor's own telemetry (battery,
 uptime, reboots). `t_us` is the device time of the scan report. No distance.
+Telemetry version 3: `uptime_s` in whole minutes (u16 minutes, saturates after 45.5 days),
+refreshed every 10 s; `reboots` counts warm resets and returns to 0 after a power loss.
 
 ### `$CSI` – self description (at boot, every 60 s, on `INFO`)
 
@@ -119,6 +121,8 @@ $LRE,1,<seq>,<t_us>,<frame>,<status>,<dur_us>,<prep_us>,<code>*XX               
 $LRT,1,<seq>,<t_us>,<frame>,<reason>,<root>,<hops>,<parent>,<net_off_us>*XX                    time master change
 $LRA,1,<seq>,<t_us>,<frame>,<active>,<new>,<lost>,<blind>*XX                                   station list (vehicle)
 $LRP,1,<seq>,<t_us>,<node>,<n>,<rssi_dbm>,<snr_db>,<fei_hz>,<aborted>*XX                       measurement answered (station)
+$LRN,1,<seq>,<t_us>,<frame>,<from>,<parent>,<stations>,<vehicles>*XX                           neighbour list of a sync packet
+$LRM,1,<seq>,<t_us>,<frame>,<from>,<req_by>,<uid>,<uptime_s>,<reset_hex>,<fw>,<root>,<hops>,<parent>,<drift_ppm>,<sync_ok>,<sync_late>,<answered>,<rates>,<rssi_dbm>,<snr_db>*XX   station status reply
 $LRS,1,<seq>,<t_us>,<uptime_s>,<fw>,<role>,<node>,<tx_dbm>,<start_mhz>,<n_ch>,<windows>,<reboots>,<reset_hex>,<synced>,<root>,<hops>,<parent>,<net_off_us>*XX   status, at boot and every 5 s
 ```
 
@@ -138,6 +142,20 @@ $LRS,1,<seq>,<t_us>,<uptime_s>,<fw>,<role>,<node>,<tx_dbm>,<start_mhz>,<n_ch>,<w
   pressure of the stations as height reference.
 - `$LRT` reasons: `start`, `allein`, `eltern`, `neue_wurzel`, `wurzel_weg`, `sprung`
   (firmware tokens: start, alone, parent, new root, root lost, jump).
+- `$LRA` `lost` means the vehicle no longer hears a station; out of reach is not a failure.
+- `$LRN` follows every received sync packet (and every own one): the sender's parent (empty =
+  root) and the stations (1–16) and vehicles (48–51) it heard in the last 15 s, as `1/4/7`.
+- `$LRM`: a vehicle asks one station it hears per own sync packet, in turn; the station answers
+  on the meta slot of the next frame. Only stations within reach of the vehicle answer; replies
+  are not relayed. `uid` = device id (8 hex; two ids under one number = number used twice),
+  `uptime_s` (32 bit), `reset_hex`, `fw` (7 hex, `+` = dirty), the station's clock tree
+  (`root`, `hops`, `parent`, `drift_ppm`), 16-bit counters `sync_ok`, `sync_late`, `answered`
+  (wrap around), `rates` = reception rate per neighbour station in % as `1:98/3:40`, and RSSI/SNR
+  of the reply (empty in the station's own output).
+- New line types may appear within version 1. A line of unknown type is counted
+  (`unknown_type`) and skipped; its line counter still counts, so it is no gap.
+- The firmware shell prompt (`lora> `) may precede a line; the line is read from the first
+  `$LR`.
 - Output is buffered in the firmware (every 20 ms). On opening the port the ST-LINK virtual COM
   port may still deliver old lines; the library records but does not evaluate the first
   `settle_s`.

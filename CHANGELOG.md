@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- LoRa `$LRN` (neighbour list) → `NeighborList` and `$LRM` (station status reply) →
+  `StationStatus`; export tables `neighbors` and `station_status`.
+- LoRa: firmware shell prompt in front of a line is skipped; a line of unknown type within
+  version 1 keeps the line counter (no false gap, restart still detected).
+- Restarts of LoRa stations and BLE tags from their start time (receive time − uptime), also
+  when the device was out of reach in between: `restarted` and `boot_utc_ns` in
+  `StationStatus` and `AnchorSighting`; `AnchorSighting` now carries `uptime_s`, `reboots`,
+  `reset_hex`.
+- `info`: longest pause per anchor, battery per tag, per station device id, firmware, uptime,
+  reception rates, and restarts with start times per station and tag.
+
 ## 0.1.0
 
 First public release.
