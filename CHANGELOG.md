@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - LoRa `$LRN` (neighbour list) → `NeighborList` and `$LRM` (station status reply) →
   `StationStatus`; export tables `neighbors` and `station_status`.

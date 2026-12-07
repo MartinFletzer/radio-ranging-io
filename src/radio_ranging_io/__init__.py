@@ -4,7 +4,7 @@ and record/replay them. No ROS dependency.
 
 Specification: docs/PROTOCOL.md.
 """
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 from .config import BoxConfig, ConfigError, load_config  # noqa: E402
 from .types import (Anchor, AnchorSighting, Baro, ClockStatus, CommandReply,  # noqa: E402
