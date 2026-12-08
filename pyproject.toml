@@ -19,7 +19,7 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/kftec/radio-ranging-io"
+Homepage = "https://github.com/MartinFletzer/radio-ranging-io"
 
 [project.optional-dependencies]
 export = ["pyarrow"]
