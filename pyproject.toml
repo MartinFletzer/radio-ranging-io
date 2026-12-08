@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "radio_ranging_io"
-version = "0.2.0"
+version = "0.2.1"
 description = "Read BLE channel-sounding and LoRa (SX1280) ranging devices over serial, map device clocks to host time, record and replay - without ROS"
 readme = "README.md"
 license = {text = "BSD-3-Clause"}

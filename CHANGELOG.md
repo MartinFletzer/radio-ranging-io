@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.2.1
 
 - `export` no longer fails on recordings with LoRa station status: the per-station
   reception rates (integer keys) become columns `rates_<station>`.
+- Project homepage: https://github.com/MartinFletzer/radio-ranging-io
 
 ## 0.2.0
 
