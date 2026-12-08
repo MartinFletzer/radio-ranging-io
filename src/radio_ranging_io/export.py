@@ -25,7 +25,7 @@ def flatten(m) -> dict:
         v = getattr(m, f.name)
         if isinstance(v, dict):
             for k, x in v.items():
-                row[PREFIX.get(f.name, f.name + "_") + k] = x
+                row[PREFIX.get(f.name, f.name + "_") + str(k)] = x   # rates: {station: %}
         elif isinstance(v, tuple) and f.name in ("acc", "gyro"):
             for ax, x in zip("xyz", v):
                 row[f"{f.name}_{ax}"] = x

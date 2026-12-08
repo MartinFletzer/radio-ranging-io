@@ -10,6 +10,8 @@ from radio_ranging_io.pipeline import DeviceProcessor
 from radio_ranging_io.types import (DeviceStatus, NeighborList, RemoteBaro, StationStatus,
                                     SyncState)
 
+from radio_ranging_io.export import flatten
+
 from .test_parsers import feed_all
 
 def _renumber(payloads, first=216472):
@@ -65,6 +67,15 @@ def test_mesh_lines_no_gaps(cfg):
     assert (m.rssi_dbm, m.snr_db, m.restarted) == (-62.0, 12.8, False)
     assert len([x for x in out if isinstance(x, RemoteBaro)]) == 5
     assert len([x for x in out if isinstance(x, SyncState)]) == 1
+
+
+def test_export_rows_of_mesh_lines(cfg):
+    """Export flattens the station rates with integer keys and the neighbour tuples."""
+    out = feed_all(DeviceProcessor(cfg.devices["lora0"], cfg), MESH)
+    st = flatten([m for m in out if isinstance(m, StationStatus)][0])
+    assert st["rates_1"] == 99 and st["rates_7"] == 99 and "rates_2" not in st
+    nl = flatten([m for m in out if isinstance(m, NeighborList)][0])
+    assert nl["stations"] == "1/3/4/5/6/7" and nl["vehicles"] == "48"
 
 
 def test_station_status_own_reply_and_station_restart(cfg):

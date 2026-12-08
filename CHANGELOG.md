@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `export` no longer fails on recordings with LoRa station status: the per-station
+  reception rates (integer keys) become columns `rates_<station>`.
+
 ## 0.2.0
 
 - LoRa `$LRN` (neighbour list) → `NeighborList` and `$LRM` (station status reply) →
